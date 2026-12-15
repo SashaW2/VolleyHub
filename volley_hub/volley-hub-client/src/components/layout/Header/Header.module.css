@@ -104,12 +104,15 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
+    box-sizing: border-box;
+    min-width: 17px;
+    height: 17px;
+    padding: 1px 4px 0 3px;
     font-size: 0.65rem;
     font-weight: 600;
     line-height: 1;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
     color: #FFFFFF;
     background: #667eea;
     border-radius: 999px;

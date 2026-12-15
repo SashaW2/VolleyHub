@@ -2,7 +2,6 @@ const userRepository = require('../repositories/userRepository');
 const authService = require('../services/authService');
 const telegramService = require('../services/telegramService');
 const { notifyUsersChanged } = require('../utils/userEvents');
-const sseHub = require('../utils/sseHub');
 const bcrypt = require('bcryptjs');
 
 class UserController {
@@ -123,32 +122,6 @@ class UserController {
         }
     }
 
-    async blockUser(req, res) {
-        try {
-            const user = await userRepository.update(req.params.id, { isBlocked: true });
-            if (!user) {
-                return res.status(404).json({ success: false, message: 'Пользователь не найден' });
-            }
-            notifyUsersChanged('user-updated', req.params.id);
-            sseHub.send(req.params.id, 'blocked', { message: 'Ваш аккаунт был заблокирован администратором' });
-            res.json({ success: true, message: 'Пользователь заблокирован' });
-        } catch (error) {
-            res.status(500).json({ success: false, message: error.message });
-        }
-    }
-
-    async unblockUser(req, res) {
-        try {
-            const user = await userRepository.update(req.params.id, { isBlocked: false });
-            if (!user) {
-                return res.status(404).json({ success: false, message: 'Пользователь не найден' });
-            }
-            notifyUsersChanged('user-updated', req.params.id);
-            res.json({ success: true, message: 'Пользователь разблокирован' });
-        } catch (error) {
-            res.status(500).json({ success: false, message: error.message });
-        }
-    }
 }
 
 module.exports = new UserController();

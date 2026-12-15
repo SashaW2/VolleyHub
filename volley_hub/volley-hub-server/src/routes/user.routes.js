@@ -10,7 +10,5 @@ router.get('/:id', authMiddleware, adminMiddleware, userController.getById);
 router.put('/profile', authMiddleware, validateUser, userController.updateProfile);
 router.put('/change-password', authMiddleware, userController.changePassword);
 router.delete('/account', authMiddleware, userController.deleteAccount);
-router.post('/:id/block', authMiddleware, adminMiddleware, userController.blockUser);
-router.post('/:id/unblock', authMiddleware, adminMiddleware, userController.unblockUser);
 
 module.exports = router;

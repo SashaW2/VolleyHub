@@ -39,27 +39,40 @@ const startServer = async () => {
 
                 if (!allAdverts) return;
 
+                const parseTime = (value) => {
+                    if (value instanceof Date) {
+                        return { hours: value.getUTCHours(), minutes: value.getUTCMinutes() };
+                    }
+                    if (typeof value === 'string') {
+                        const match = value.match(/(\d{1,2}):(\d{2})/);
+                        if (match) {
+                            return { hours: parseInt(match[1], 10), minutes: parseInt(match[2], 10) };
+                        }
+                    }
+                    return null;
+                };
+
                 for (const advert of allAdverts) {
                     if (advert.twoHourNotificationSent) continue;
 
-                    let hours, minutes, displayTime;
-                    const rawTime = advert.startTime;
+                    const startTime = parseTime(advert.startTime);
+                    if (!startTime) continue;
 
-                    if (rawTime instanceof Date) {
-                        hours = rawTime.getUTCHours();
-                        minutes = rawTime.getUTCMinutes();
-                    } else if (typeof rawTime === 'string') {
-                        const parts = rawTime.split(':');
-                        hours = parseInt(parts[0], 10);
-                        minutes = parseInt(parts[1], 10);
-                    } else {
-                        continue;
-                    }
+                    const { hours, minutes } = startTime;
+                    const displayTime = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 
-                    displayTime = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+                    const dateStrRaw = advert.date instanceof Date
+                        ? advert.date.toISOString().split('T')[0]
+                        : String(advert.date).split('T')[0];
+                    const [year, month, day] = dateStrRaw.split('-').map(Number);
+                    if (!year || !month || !day) continue;
 
-                    const eventDateTime = new Date(advert.date);
-                    eventDateTime.setHours(hours, minutes, 0, 0);
+                    const eventDateTime = new Date(year, month - 1, day, hours, minutes, 0, 0);
+                    if (isNaN(eventDateTime.getTime())) continue;
+
+                    const endTime = parseTime(advert.endTime);
+                    const endHours = endTime ? endTime.hours : hours;
+                    const endMinutes = endTime ? endTime.minutes : minutes;
 
                     const twoHoursBefore = new Date(eventDateTime.getTime() - 2 * 60 * 60 * 1000);
 
@@ -76,9 +89,8 @@ const startServer = async () => {
                             const m = totalMinutes % 60;
                             const timeInfo = h > 0 ? `${h} час. ${m} мин.` : `${m} мин.`;
 
-                            const dateStr = String(advert.date).split('T')[0].split('-').reverse().join('.');
-                            const endTimeMatch = String(advert.endTime).match(/(\d{2}):(\d{2})/);
-                            const endTimeStr = endTimeMatch ? `${endTimeMatch[1]}:${endTimeMatch[2]}` : String(advert.endTime);
+                            const dateStr = dateStrRaw.split('-').reverse().join('.');
+                            const endTimeStr = `${String(endHours).padStart(2, '0')}:${String(endMinutes).padStart(2, '0')}`;
 
                             let notificationText = `Игра начнётся через ${timeInfo}!\nАдрес: ${advert.address}\nДата: ${dateStr}\nВремя: ${displayTime} - ${endTimeStr}`;
 
