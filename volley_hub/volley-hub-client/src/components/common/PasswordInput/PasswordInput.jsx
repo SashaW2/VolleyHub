@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { FaEye, FaEyeSlash } from 'react-icons/fa';
 import styles from './PasswordInput.module.css';
 
-const PasswordInput = ({ label, placeholder, value, onChange, ...props }) => {
+const PasswordInput = ({ label, placeholder, value, onChange, error, ...props }) => {
     const [showPassword, setShowPassword] = useState(false);
 
     return (
@@ -14,7 +14,7 @@ const PasswordInput = ({ label, placeholder, value, onChange, ...props }) => {
                     placeholder={placeholder}
                     value={value}
                     onChange={onChange}
-                    className={styles.passwordInput}
+                    className={`${styles.passwordInput} ${error ? styles.error : ''}`}
                     {...props}
                 />
                 <button
@@ -25,6 +25,7 @@ const PasswordInput = ({ label, placeholder, value, onChange, ...props }) => {
                     {showPassword ? <FaEyeSlash /> : <FaEye />}
                 </button>
             </div>
+            {error && <span className={styles.errorMessage}>{error}</span>}
         </div>
     );
 };

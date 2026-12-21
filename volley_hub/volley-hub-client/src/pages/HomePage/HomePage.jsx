@@ -16,6 +16,7 @@ import NearestMapModal from '../../components/NearestMapModal/NearestMapModal';
 import NearestAddressModal from '../../components/NearestAddressModal/NearestAddressModal';
 import advertService from '../../services/advertService';
 import locationService from '../../services/locationService';
+import { translateErrorMessage } from '../../utils/errorMessages';
 import styles from './HomePage.module.css';
 
 const getLevelPower = (level) => {
@@ -78,6 +79,27 @@ const HomePage = () => {
 
     const isAdminUser = user?.role === 'admin' || user?.isAdmin === true || user?.roleId === 2;
 
+    const userStorageKey = isAuthenticated && user ? (user.id ?? user.userId ?? user.email ?? null) : null;
+    const storageOwner = userStorageKey != null ? String(userStorageKey) : '__guest__';
+    const filtersStorageKey = `homePageFilters:${storageOwner}`;
+    const tabStorageKey = `homePageActiveTab:${storageOwner}`;
+    const filtersStorageKeyRef = useRef(filtersStorageKey);
+    const tabStorageKeyRef = useRef(tabStorageKey);
+    filtersStorageKeyRef.current = filtersStorageKey;
+    tabStorageKeyRef.current = tabStorageKey;
+    const [filtersOwnerKey, setFiltersOwnerKey] = useState(null);
+
+    const getStoredItem = (key) => {
+        if (!key) return null;
+        const storage = key.endsWith('__guest__') ? sessionStorage : localStorage;
+        return storage.getItem(key);
+    };
+    const setStoredItem = (key, value) => {
+        if (!key) return;
+        const storage = key.endsWith('__guest__') ? sessionStorage : localStorage;
+        storage.setItem(key, value);
+    };
+
     const getEmptyFilters = () => ({
         street: '', date: '', startTime: '00:00', endTime: '23:59',
         levels: [], minPrice: '', maxPrice: '', useNearestLocations: false, userAddress: ''
@@ -87,7 +109,6 @@ const HomePage = () => {
         const emptyFilters = getEmptyFilters();
         setCurrentFilters(emptyFilters);
         applyFilters(emptyFilters);
-        localStorage.setItem('homePageFilters', JSON.stringify(emptyFilters));
     }, [applyFilters]);
 
     useEffect(() => {
@@ -99,46 +120,51 @@ const HomePage = () => {
     }, [isAuthenticated, prevAuthState, resetFilters]);
 
     useEffect(() => {
-        const savedFilters = localStorage.getItem('homePageFilters');
-        const savedTab = localStorage.getItem('homePageActiveTab');
+        const savedFilters = getStoredItem(filtersStorageKey);
+        const savedTab = getStoredItem(tabStorageKey);
 
         let initialFilters;
 
-        if (savedFilters && isAuthenticated) {
-            initialFilters = JSON.parse(savedFilters);
+        if (savedFilters) {
+            try {
+                initialFilters = JSON.parse(savedFilters);
+            } catch (e) {
+                initialFilters = getEmptyFilters();
+            }
         } else {
             initialFilters = getEmptyFilters();
         }
 
         setCurrentFilters(initialFilters);
         applyFilters(initialFilters);
+        setFiltersOwnerKey(filtersStorageKey);
 
-        if (savedTab && isAuthenticated) {
+        if (savedTab) {
             setActiveTab(savedTab);
         } else {
             setActiveTab('all');
         }
 
         setIsInitialized(true);
-    }, []);
+    }, [filtersStorageKey, tabStorageKey]);
 
     useEffect(() => {
-        if (isInitialized && currentFilters !== null && isAuthenticated) {
-            localStorage.setItem('homePageFilters', JSON.stringify(currentFilters));
+        if (isInitialized && currentFilters !== null && filtersStorageKey && filtersOwnerKey === filtersStorageKey) {
+            setStoredItem(filtersStorageKey, JSON.stringify(currentFilters));
         }
-    }, [currentFilters, isInitialized, isAuthenticated]);
+    }, [currentFilters, isInitialized, isAuthenticated, filtersStorageKey, filtersOwnerKey]);
 
     useEffect(() => {
-        if (isInitialized && isAuthenticated) {
-            localStorage.setItem('homePageActiveTab', activeTab);
+        if (isInitialized && tabStorageKey && filtersOwnerKey === filtersStorageKey) {
+            setStoredItem(tabStorageKey, activeTab);
         }
-    }, [activeTab, isInitialized, isAuthenticated]);
+    }, [activeTab, isInitialized, isAuthenticated, tabStorageKey, filtersStorageKey, filtersOwnerKey]);
 
     useEffect(() => {
-        if (isAdminUser && activeTab !== 'all') {
+        if ((!isAuthenticated || isAdminUser) && activeTab !== 'all') {
             setActiveTab('all');
         }
-    }, [isAdminUser, activeTab]);
+    }, [isAuthenticated, isAdminUser, activeTab]);
 
     const sortByDistance = async (advertsList, userAddress) => {
         if (!userAddress || advertsList.length === 0) return advertsList;
@@ -216,8 +242,12 @@ const HomePage = () => {
         return filtered;
     };
 
+    const advertsMutationSeqRef = useRef(0);
+    const subscribeInFlightRef = useRef(false);
+
     const loadAdverts = useCallback(async (filtersToUse = null, options = {}) => {
         const { silent = false } = options;
+        const mutationSeq = advertsMutationSeqRef.current;
         if (!silent) {
             setLoading(true);
             setError(null);
@@ -250,6 +280,10 @@ const HomePage = () => {
                     } : activeFilters;
                     response = await advertService.getAllAdverts(apiFilters);
                     if (response && response.adverts) {
+                        if (mutationSeq !== advertsMutationSeqRef.current) {
+                            setLoading(false);
+                            return;
+                        }
                         setAdverts(response.adverts);
                         setUserCoords(response.userCoords || null);
                         setMapUserAddress(response.userAddress || activeFilters.userAddress || '');
@@ -258,9 +292,7 @@ const HomePage = () => {
                         if (response.userAddress && response.userAddress !== activeFilters.userAddress) {
                             const normalizedFilters = { ...activeFilters, userAddress: response.userAddress };
                             setCurrentFilters(normalizedFilters);
-                            if (isAuthenticated) {
-                                localStorage.setItem('homePageFilters', JSON.stringify(normalizedFilters));
-                            }
+                            setStoredItem(filtersStorageKeyRef.current, JSON.stringify(normalizedFilters));
                         }
                         return;
                     }
@@ -271,7 +303,17 @@ const HomePage = () => {
             if (activeTab === 'participating' && user) {
                 const myAdvertsResponse = await advertService.getMyAdverts();
                 const myAdverts = myAdvertsResponse.adverts || [];
-                const myParticipatingAdverts = myAdverts.filter(advert => advert.isParticipating === true);
+                const now = new Date();
+                const isFutureAdvert = (advert) => {
+                    if (!advert || !advert.date || !advert.startTime) return false;
+                    const timeStr = String(advert.startTime);
+                    const match = timeStr.match(/(\d{1,2}):(\d{2})/);
+                    if (!match) return false;
+                    const eventDate = new Date(advert.date);
+                    eventDate.setHours(parseInt(match[1], 10), parseInt(match[2], 10), 0, 0);
+                    return eventDate.getTime() > now.getTime();
+                };
+                const myParticipatingAdverts = myAdverts.filter(advert => advert.isParticipating === true && isFutureAdvert(advert));
                 const allParticipating = [...advertsData, ...myParticipatingAdverts];
                 advertsData = allParticipating.filter((advert, index, self) =>
                     index === self.findIndex(a => a.id === advert.id)
@@ -285,10 +327,12 @@ const HomePage = () => {
                 }
             }
 
-            setAdverts(advertsData);
+            if (mutationSeq === advertsMutationSeqRef.current) {
+                setAdverts(advertsData);
+            }
         } catch (err) {
             if (!silent) {
-                setError(err.message || t('loadingError'));
+                setError(translateErrorMessage(err.message, t) || t('loadingError'));
             }
         } finally {
             setLoading(false);
@@ -364,9 +408,7 @@ const HomePage = () => {
     const handleApplyFilters = (newFilters) => {
         setCurrentFilters(newFilters);
         applyFilters(newFilters);
-        if (isAuthenticated) {
-            localStorage.setItem('homePageFilters', JSON.stringify(newFilters));
-        }
+        setStoredItem(filtersStorageKeyRef.current, JSON.stringify(newFilters));
         loadAdverts(newFilters);
     };
 
@@ -374,11 +416,7 @@ const HomePage = () => {
         const resetFiltersData = getEmptyFilters();
         setCurrentFilters(resetFiltersData);
         applyFilters(resetFiltersData);
-        if (isAuthenticated) {
-            localStorage.setItem('homePageFilters', JSON.stringify(resetFiltersData));
-        } else {
-            localStorage.removeItem('homePageFilters');
-        }
+        setStoredItem(filtersStorageKeyRef.current, JSON.stringify(resetFiltersData));
         loadAdverts(resetFiltersData);
     };
 
@@ -403,9 +441,7 @@ const HomePage = () => {
 
         setCurrentFilters(updated);
         applyFilters(updated);
-        if (isAuthenticated) {
-            localStorage.setItem('homePageFilters', JSON.stringify(updated));
-        }
+        setStoredItem(filtersStorageKeyRef.current, JSON.stringify(updated));
         loadAdverts(updated);
     };
 
@@ -432,7 +468,7 @@ const HomePage = () => {
     const handleOpenMap = () => {
         if (mapBusy) return;
         if (currentFilters && currentFilters.useNearestLocations && currentFilters.userAddress) {
-            openMapWithFilters(currentFilters).catch((e) => alertDialog(e.message || t('loadingError')));
+            openMapWithFilters(currentFilters).catch((e) => alertDialog(translateErrorMessage(e.message, t) || t('loadingError')));
             return;
         }
         setIsAddressModalOpen(true);
@@ -443,7 +479,7 @@ const HomePage = () => {
         try {
             normalizedAddress = await locationService.validateAddress(address);
         } catch (e) {
-            throw new Error(e?.message || t('addressInvalid'));
+            throw new Error(translateErrorMessage(e?.message, t) || t('addressInvalid'));
         }
 
         const updatedFilters = {
@@ -454,9 +490,7 @@ const HomePage = () => {
 
         setCurrentFilters(updatedFilters);
         applyFilters(updatedFilters);
-        if (isAuthenticated) {
-            localStorage.setItem('homePageFilters', JSON.stringify(updatedFilters));
-        }
+        setStoredItem(filtersStorageKeyRef.current, JSON.stringify(updatedFilters));
 
         setIsAddressModalOpen(false);
 
@@ -492,9 +526,17 @@ const HomePage = () => {
         });
     };
 
+    const getSubscribeErrorMessage = (err) => {
+        return translateErrorMessage(err?.message, t);
+    };
+
     const doSubscribe = async (advertId) => {
+        if (subscribeInFlightRef.current) return;
+        subscribeInFlightRef.current = true;
+        advertsMutationSeqRef.current += 1;
         try {
             await advertService.subscribeToAdvert(advertId);
+            advertsMutationSeqRef.current += 1;
             setAdverts(prevAdverts =>
                 prevAdverts.map(advert => {
                     if (advert.id === advertId) {
@@ -509,13 +551,19 @@ const HomePage = () => {
                 })
             );
         } catch (err) {
-            alertDialog(err.message);
+            alertDialog(getSubscribeErrorMessage(err));
+        } finally {
+            subscribeInFlightRef.current = false;
         }
     };
 
     const doSubscribeToWaiting = async (advertId) => {
+        if (subscribeInFlightRef.current) return;
+        subscribeInFlightRef.current = true;
+        advertsMutationSeqRef.current += 1;
         try {
             await advertService.subscribeToWaitingList(advertId);
+            advertsMutationSeqRef.current += 1;
             setAdverts(prevAdverts =>
                 prevAdverts.map(advert => {
                     if (advert.id === advertId) {
@@ -528,7 +576,9 @@ const HomePage = () => {
                 })
             );
         } catch (err) {
-            alertDialog(err.message);
+            alertDialog(getSubscribeErrorMessage(err));
+        } finally {
+            subscribeInFlightRef.current = false;
         }
     };
 
@@ -541,8 +591,12 @@ const HomePage = () => {
 
     const handleUnsubscribe = async (advertId) => {
         if (!isAuthenticated) { navigate('/login'); return; }
+        if (subscribeInFlightRef.current) return;
+        subscribeInFlightRef.current = true;
+        advertsMutationSeqRef.current += 1;
         try {
             await advertService.unsubscribeFromAdvert(advertId);
+            advertsMutationSeqRef.current += 1;
             setAdverts(prevAdverts =>
                 prevAdverts.map(advert => {
                     if (advert.id === advertId) {
@@ -556,7 +610,9 @@ const HomePage = () => {
                 })
             );
         } catch (err) {
-            alertDialog(err.message);
+            alertDialog(translateErrorMessage(err.message, t));
+        } finally {
+            subscribeInFlightRef.current = false;
         }
     };
 
@@ -569,8 +625,12 @@ const HomePage = () => {
 
     const handleUnsubscribeFromWaiting = async (advertId) => {
         if (!isAuthenticated) { navigate('/login'); return; }
+        if (subscribeInFlightRef.current) return;
+        subscribeInFlightRef.current = true;
+        advertsMutationSeqRef.current += 1;
         try {
             await advertService.unsubscribeFromWaitingList(advertId);
+            advertsMutationSeqRef.current += 1;
             setAdverts(prevAdverts =>
                 prevAdverts.map(advert => {
                     if (advert.id === advertId) {
@@ -583,7 +643,9 @@ const HomePage = () => {
                 })
             );
         } catch (err) {
-            alertDialog(err.message);
+            alertDialog(translateErrorMessage(err.message, t));
+        } finally {
+            subscribeInFlightRef.current = false;
         }
     };
 
@@ -593,7 +655,7 @@ const HomePage = () => {
             await advertService.deleteAdvert(advertId);
             await loadAdverts(currentFilters);
         } catch (err) {
-            alertDialog(err.message);
+            alertDialog(translateErrorMessage(err.message, t));
         }
     };
 
@@ -671,7 +733,7 @@ const HomePage = () => {
 
     const tabs = [
         { id: 'all', label: t('allAdverts') },
-        ...(!isAdminUser
+        ...(isAuthenticated && !isAdminUser
             ? [
                 { id: 'my', label: t('myAdverts') },
                 { id: 'participating', label: t('participating') }
@@ -708,7 +770,7 @@ const HomePage = () => {
             <div className={styles.tabsSection}>
                 <div className={styles.container}>
                     <div className={styles.tabsHeader}>
-                        {!isAdminUser && (
+                        {isAuthenticated && !isAdminUser && (
                             <div className={styles.tabs}>
                                 {tabs.map(tab => (
                                     <button

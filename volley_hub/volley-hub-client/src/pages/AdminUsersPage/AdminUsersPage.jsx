@@ -6,6 +6,7 @@ import { useDialog } from '../../context/DialogContext';
 import { useLanguage } from '../../context/LanguageContext';
 import userService from '../../services/userService';
 import notificationService from '../../services/notificationService';
+import { translateErrorMessage } from '../../utils/errorMessages';
 import Button from '../../components/common/Button/Button';
 import Input from '../../components/common/Input/Input';
 import styles from './AdminUsersPage.module.css';
@@ -19,6 +20,7 @@ const AdminUsersPage = () => {
     const [loading, setLoading] = useState(true);
     const [selectedUser, setSelectedUser] = useState(null);
     const [notificationText, setNotificationText] = useState('');
+    const [notificationError, setNotificationError] = useState('');
     const [showModal, setShowModal] = useState(false);
     const [sendStatus, setSendStatus] = useState({ type: '', text: '' });
 
@@ -97,7 +99,7 @@ const AdminUsersPage = () => {
             setAllEmails(uniqueEmails);
         } catch (error) {
             console.error('Error loading users:', error);
-            alertDialog(error.message);
+            alertDialog(translateErrorMessage(error.message, t));
         }
         finally { setLoading(false); }
     };
@@ -152,13 +154,14 @@ const AdminUsersPage = () => {
             }
             await loadUsers();
         } catch (error) {
-            alertDialog(error.message);
+            alertDialog(translateErrorMessage(error.message, t));
         }
     };
 
     const handleOpenModal = (user) => {
         setSelectedUser(user);
         setNotificationText('');
+        setNotificationError('');
         setSendStatus({ type: '', text: '' });
         setShowModal(true);
     };
@@ -166,12 +169,26 @@ const AdminUsersPage = () => {
     const handleCloseModal = () => {
         setShowModal(false);
         setNotificationText('');
+        setNotificationError('');
         setSendStatus({ type: '', text: '' });
     };
 
+    const handleNotificationChange = (value) => {
+        setNotificationText(value);
+        if (value.length > 500) {
+            setNotificationError(t('notificationMaxLength'));
+        } else {
+            setNotificationError('');
+        }
+    };
+
     const handleSendNotification = async () => {
+        if (notificationError || notificationText.length > 500) {
+            setNotificationError(t('notificationMaxLength'));
+            return;
+        }
         if (!notificationText.trim()) {
-            setSendStatus({ type: 'error', text: 'Введите текст уведомления' });
+            setSendStatus({ type: 'error', text: t('errNotificationTextRequired') });
             return;
         }
         try {
@@ -179,7 +196,7 @@ const AdminUsersPage = () => {
             setNotificationText('');
             handleCloseModal();
         } catch (error) {
-            setSendStatus({ type: 'error', text: error.message || 'Ошибка отправки' });
+            setSendStatus({ type: 'error', text: translateErrorMessage(error.message, t) || t('errSendFailed') });
         }
     };
 
@@ -265,8 +282,11 @@ const AdminUsersPage = () => {
                             rows="4"
                             placeholder="Введите текст уведомления..."
                             value={notificationText}
-                            onChange={(e) => setNotificationText(e.target.value)}
+                            onChange={(e) => handleNotificationChange(e.target.value)}
                         />
+                        {notificationError && (
+                            <div className={`${styles.sendStatus} ${styles.error}`}>{notificationError}</div>
+                        )}
                         {sendStatus.text && (
                             <div className={`${styles.sendStatus} ${styles[sendStatus.type]}`}>
                                 {sendStatus.text}

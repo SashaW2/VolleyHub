@@ -6,6 +6,8 @@ const validateAdvert = async (req, res, next) => {
     const errors = [];
 
     if (!address) errors.push('Адрес обязателен');
+    else if (address.length > 255) errors.push('Адрес не должен превышать 255 символов');
+    if (req.body.description && req.body.description.length > 1000) errors.push('Описание не должно превышать 1000 символов');
     if (!date) errors.push('Дата обязательна');
     if (!startTime) errors.push('Время начала обязательно');
     if (!endTime) errors.push('Время окончания обязательно');
@@ -24,6 +26,18 @@ const validateAdvert = async (req, res, next) => {
 
         if (eventDate < today) {
             errors.push('Дата не может быть в прошлом');
+        }
+    }
+
+    if (date && startTime) {
+        const [year, month, day] = date.split('-').map(Number);
+        const timeMatch = String(startTime).match(/(\d{1,2}):(\d{2})/);
+        if (timeMatch) {
+            const eventDateTime = new Date(year, month - 1, day, parseInt(timeMatch[1], 10), parseInt(timeMatch[2], 10), 0, 0);
+            const minDateTime = new Date(Date.now() + 3 * 60 * 60 * 1000);
+            if (!isNaN(eventDateTime.getTime()) && eventDateTime < minDateTime) {
+                errors.push('Время начала должно быть не раньше чем через 3 часа от текущего момента');
+            }
         }
     }
 
@@ -78,16 +92,21 @@ const validateUser = (req, res, next) => {
         errors.push('Имя должно содержать от 1 до 100 символов');
     }
 
-    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    if (email && email.length > 100) {
+        errors.push('Email не должен превышать 100 символов');
+    } else if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
         errors.push('Некорректный формат email');
     }
 
-    if (phone && !/^\+375 \d{2} \d{3}-\d{2}-\d{2}$/.test(phone)) {
-        errors.push('Телефон должен быть в формате: +375 29 123-45-67');
+    if (phone !== undefined && (!phone || !/^\+375 \d{2} \d{3}-\d{2}-\d{2}$/.test(phone))) {
+        errors.push('Телефон обязателен и должен быть в формате: +375 29 123-45-67');
     }
 
     if (password && password.length < 8) {
         errors.push('Пароль должен содержать минимум 8 символов');
+    }
+    if (password && password.length > 100) {
+        errors.push('Пароль не должен превышать 100 символов');
     }
 
     if (gameLevel !== undefined && gameLevel !== null) {

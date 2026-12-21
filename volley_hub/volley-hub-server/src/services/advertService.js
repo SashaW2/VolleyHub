@@ -1,7 +1,114 @@
 const advertRepository = require('../repositories/advertRepository');
+const userRepository = require('../repositories/userRepository');
 const notificationService = require('./notificationService');
 const locationService = require('./locationService');
 const sseHub = require('../utils/sseHub');
+
+const getUserLanguage = async (userId) => {
+    if (!userId) return 'ru';
+    try {
+        const user = await userRepository.findById(userId);
+        return user && String(user.language).toLowerCase() === 'en' ? 'en' : 'ru';
+    } catch (error) {
+        return 'ru';
+    }
+};
+
+const formatChangeDate = (value, lang) => {
+    if (!value) return '';
+    const date = new Date(value);
+    if (isNaN(date.getTime())) return String(value);
+    return date.toLocaleDateString(lang === 'en' ? 'en-GB' : 'ru-RU');
+};
+
+const formatAdvertChange = (change, lang) => {
+    switch (change.type) {
+        case 'address':
+            return lang === 'en'
+                ? `Address: "${change.old}" -> "${change.new}"`
+                : `Адрес: "${change.old}" -> "${change.new}"`;
+        case 'date':
+            return lang === 'en'
+                ? `Date: ${formatChangeDate(change.old, lang)} -> ${formatChangeDate(change.new, lang)}`
+                : `Дата: ${formatChangeDate(change.old, lang)} -> ${formatChangeDate(change.new, lang)}`;
+        case 'startTime':
+            return lang === 'en'
+                ? `Start time: ${change.old} -> ${change.new}`
+                : `Время начала: ${change.old} -> ${change.new}`;
+        case 'endTime':
+            return lang === 'en'
+                ? `End time: ${change.old} -> ${change.new}`
+                : `Время окончания: ${change.old} -> ${change.new}`;
+        case 'cost':
+            return lang === 'en'
+                ? `Cost: ${change.old} BYN -> ${change.new} BYN`
+                : `Стоимость: ${change.old} BYN -> ${change.new} BYN`;
+        case 'peopleCount':
+            return lang === 'en'
+                ? `Participants: ${change.old} -> ${change.new}`
+                : `Количество участников: ${change.old} -> ${change.new}`;
+        case 'gameLevel':
+            return lang === 'en'
+                ? `Game level: ${change.old} -> ${change.new}`
+                : `Уровень игры: ${change.old} -> ${change.new}`;
+        case 'description':
+            return lang === 'en' ? 'Description: changed' : 'Описание: изменено';
+        default:
+            return '';
+    }
+};
+
+const buildUpdateNotificationMessage = (lang, isAdmin, advert) => {
+    const lines = [];
+    if (lang === 'en') {
+        lines.push(isAdmin ? '[Administrator]\n\nYour advert was edited' : 'The advert was edited');
+    } else {
+        lines.push(isAdmin ? '[Администратор]\n\nВаше объявление было отредактировано' : 'Объявление было отредактировано');
+    }
+    return lines;
+};
+
+const buildAdvertDetails = (advert, lang) => {
+    if (lang === 'en') {
+        return `Address: ${advert.address}\nDate: ${formatAdvertDate(advert.date)}\nTime: ${formatAdvertTime(advert.startTime)} - ${formatAdvertTime(advert.endTime)}`;
+    }
+    return `Адрес: ${advert.address}\nДата: ${formatAdvertDate(advert.date)}\nВремя: ${formatAdvertTime(advert.startTime)} - ${formatAdvertTime(advert.endTime)}`;
+};
+
+const buildDeletedNotificationMessage = (lang, mode, advert) => {
+    let header = '';
+    if (lang === 'en') {
+        if (mode === 'admin-owner') header = '[Administrator]\n\nYour advert was deleted';
+        else if (mode === 'admin-other') header = 'The advert was deleted';
+        else header = 'The advert was deleted by its creator';
+    } else {
+        if (mode === 'admin-owner') header = '[Администратор]\n\nВаше объявление было удалено';
+        else if (mode === 'admin-other') header = 'Объявление было удалено';
+        else header = 'Объявление было удалено его создателем';
+    }
+    return `${header}\n\n${buildAdvertDetails(advert, lang)}`;
+};
+
+const buildSpotFreedNotificationMessage = (lang, advert, availableSpots = null) => {
+    if (lang === 'en') {
+        const header = availableSpots !== null
+            ? `New spots available in the advert: ${availableSpots}!`
+            : 'A spot became available in the advert!';
+        return `${header}\n\n${buildAdvertDetails(advert, lang)}\n\nSign up now!`;
+    }
+    const header = availableSpots !== null
+        ? `В объявлении освободилось ${availableSpots} мест!`
+        : 'Освободилось место в объявлении!';
+    return `${header}\n\n${buildAdvertDetails(advert, lang)}\n\nУспейте записаться!`;
+};
+
+const buildBlockedCreatorNotificationMessage = (lang, advert) => {
+    if (lang === 'en') {
+        return `The creator of the advert you signed up for or subscribed to was blocked. The advert is hidden.\n\n${buildAdvertDetails(advert, lang)}\n\nYou were automatically unsubscribed from this advert.`;
+    }
+    return `Создатель объявления, на которое вы были записаны или подписаны, был заблокирован. Объявление скрыто.\n\n${buildAdvertDetails(advert, lang)}\n\nВы автоматически отписаны от этого объявления.`;
+};
+
 
 const ADVERTS_CHANNEL = 'adverts';
 
@@ -84,6 +191,56 @@ const sortAdvertsByStartDateTime = (adverts) => {
     return withStart.map(item => item.advert);
 };
 
+const isActualAdvert = (advert) => {
+    if (!advert || !advert.date || !advert.startTime) return false;
+
+    const now = new Date();
+    const todayStr = now.toISOString().split('T')[0];
+
+    let advertDateStr = advert.date;
+    if (advertDateStr instanceof Date) {
+        advertDateStr = advertDateStr.toISOString().split('T')[0];
+    } else {
+        advertDateStr = String(advertDateStr).split('T')[0];
+    }
+
+    if (advertDateStr < todayStr) return false;
+    if (advertDateStr > todayStr) return true;
+
+    let startTimeStr = advert.startTime;
+
+    if (startTimeStr instanceof Date || (typeof startTimeStr === 'object' && startTimeStr.toISOString)) {
+        const isoString = startTimeStr.toISOString();
+        const timePart = isoString.split('T')[1];
+        if (timePart) {
+            startTimeStr = timePart.substring(0, 5);
+        }
+    } else if (typeof startTimeStr === 'string') {
+        if (startTimeStr.includes('T')) {
+            const timePart = startTimeStr.split('T')[1];
+            if (timePart) {
+                startTimeStr = timePart.substring(0, 5);
+            }
+        } else if (startTimeStr.includes(':')) {
+            startTimeStr = startTimeStr.substring(0, 5);
+        }
+    } else {
+        startTimeStr = String(startTimeStr);
+    }
+
+    let hours = 0, minutes = 0;
+    if (startTimeStr && startTimeStr.includes(':')) {
+        const parts = startTimeStr.split(':');
+        hours = parseInt(parts[0], 10);
+        minutes = parseInt(parts[1], 10);
+    }
+
+    const eventMinutes = hours * 60 + minutes;
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+    return eventMinutes > nowMinutes;
+};
+
 class AdvertService {
     async createAdvert(advertData) {
         const { address, date, startTime, endTime } = advertData;
@@ -135,55 +292,7 @@ class AdvertService {
 
             if (!adverts) return [];
 
-            const now = new Date();
-            const todayStr = now.toISOString().split('T')[0];
-
-            adverts = adverts.filter(advert => {
-                if (!advert || !advert.date || !advert.startTime) return false;
-
-                let advertDateStr = advert.date;
-                if (advertDateStr instanceof Date) {
-                    advertDateStr = advertDateStr.toISOString().split('T')[0];
-                } else {
-                    advertDateStr = String(advertDateStr).split('T')[0];
-                }
-
-                if (advertDateStr < todayStr) return false;
-                if (advertDateStr > todayStr) return true;
-
-                let startTimeStr = advert.startTime;
-
-                if (startTimeStr instanceof Date || (typeof startTimeStr === 'object' && startTimeStr.toISOString)) {
-                    const isoString = startTimeStr.toISOString();
-                    const timePart = isoString.split('T')[1];
-                    if (timePart) {
-                        startTimeStr = timePart.substring(0, 5);
-                    }
-                } else if (typeof startTimeStr === 'string') {
-                    if (startTimeStr.includes('T')) {
-                        const timePart = startTimeStr.split('T')[1];
-                        if (timePart) {
-                            startTimeStr = timePart.substring(0, 5);
-                        }
-                    } else if (startTimeStr.includes(':')) {
-                        startTimeStr = startTimeStr.substring(0, 5);
-                    }
-                } else {
-                    startTimeStr = String(startTimeStr);
-                }
-
-                let hours = 0, minutes = 0;
-                if (startTimeStr && startTimeStr.includes(':')) {
-                    const parts = startTimeStr.split(':');
-                    hours = parseInt(parts[0], 10);
-                    minutes = parseInt(parts[1], 10);
-                }
-
-                const eventMinutes = hours * 60 + minutes;
-                const nowMinutes = now.getHours() * 60 + now.getMinutes();
-
-                return eventMinutes > nowMinutes;
-            });
+            adverts = adverts.filter(isActualAdvert);
 
             for (let i = 0; i < adverts.length; i++) {
                 const participantsCount = await advertRepository.getParticipantsCount(adverts[i].id);
@@ -262,7 +371,7 @@ class AdvertService {
                 result.push(allAdverts[i]);
             }
         }
-        return result;
+        return sortAdvertsByStartDateTime(result.filter(isActualAdvert));
     }
 
     async updateAdvert(id, advertData, currentUser) {
@@ -290,7 +399,10 @@ class AdvertService {
             const timeLeftMs = eventDateTime - now;
             const threeHoursMs = 3 * 60 * 60 * 1000;
 
-            if (timeLeftMs < threeHoursMs && timeLeftMs > 0) {
+            if (timeLeftMs <= 0) {
+                throw new Error('Время начала должно быть не раньше чем через 3 часа от текущего момента');
+            }
+            if (timeLeftMs < threeHoursMs) {
                 const hoursLeft = Math.floor(timeLeftMs / (60 * 60 * 1000));
                 const minutesLeft = Math.floor((timeLeftMs % (60 * 60 * 1000)) / (60 * 1000));
                 throw new Error(`Нельзя изменять дату и время объявления менее чем за 3 часа до начала. До начала осталось ${hoursLeft} ч ${minutesLeft} мин`);
@@ -363,35 +475,35 @@ class AdvertService {
         const newDescription = advertData.description;
 
         if (newAddress !== undefined && currentAddress !== newAddress) {
-            changes.push(`Адрес: "${currentAddress}" -> "${newAddress}"`);
+            changes.push({ type: 'address', old: currentAddress, new: newAddress });
         }
         if (newDate !== undefined && currentDate !== newDate) {
             const oldDateFormatted = new Date(currentDate).toLocaleDateString('ru-RU');
             const newDateFormatted = new Date(newDate).toLocaleDateString('ru-RU');
             if (oldDateFormatted !== newDateFormatted) {
-                changes.push(`Дата: ${oldDateFormatted} -> ${newDateFormatted}`);
+                changes.push({ type: 'date', old: currentDate, new: newDate });
             }
         }
         if (newStartTime !== null && currentStartTime !== null && currentStartTime !== newStartTime) {
-            changes.push(`Время начала: ${currentStartTime} -> ${newStartTime}`);
+            changes.push({ type: 'startTime', old: currentStartTime, new: newStartTime });
         }
         if (newEndTime !== null && currentEndTime !== null && currentEndTime !== newEndTime) {
-            changes.push(`Время окончания: ${currentEndTime} -> ${newEndTime}`);
+            changes.push({ type: 'endTime', old: currentEndTime, new: newEndTime });
         }
         if (newCost !== undefined && currentCost !== newCost) {
-            changes.push(`Стоимость: ${currentCost} BYN -> ${newCost} BYN`);
+            changes.push({ type: 'cost', old: currentCost, new: newCost });
         }
         if (newPeopleCount !== undefined && currentPeopleCount !== newPeopleCount) {
-            changes.push(`Количество участников: ${currentPeopleCount} -> ${newPeopleCount}`);
+            changes.push({ type: 'peopleCount', old: currentPeopleCount, new: newPeopleCount });
         }
         if (newGameLevel !== undefined && currentGameLevel !== newGameLevel) {
             const levelMap = { 1: 'D1', 2: 'D2', 3: 'D3', 4: 'D4', 5: 'D4+' };
             const oldL = levelMap[currentGameLevel] || currentGameLevel;
             const newL = levelMap[newGameLevel] || newGameLevel;
-            changes.push(`Уровень игры: ${oldL} -> ${newL}`);
+            changes.push({ type: 'gameLevel', old: oldL, new: newL });
         }
         if (newDescription !== undefined && currentDescription !== newDescription) {
-            changes.push(`Описание: изменено`);
+            changes.push({ type: 'description' });
         }
 
         const updatedAdvert = await advertRepository.update(id, advertData);
@@ -401,15 +513,12 @@ class AdvertService {
 
             if (subscribers && subscribers.length > 0) {
                 const availableSpots = newPeopleCount - currentParticipantsCount;
-                const message = `В объявлении освободилось ${availableSpots} мест!\n\n` +
-                    `Адрес: ${advert.address}\n` +
-                    `Дата: ${formatAdvertDate(advert.date)}\n` +
-                    `Время: ${formatAdvertTime(advert.startTime)} - ${formatAdvertTime(advert.endTime)}\n\n` +
-                    `Успейте записаться!`;
 
                 for (const subscriber of subscribers) {
                     const userId = subscriber.UserId || subscriber.userId;
                     if (userId) {
+                        const lang = await getUserLanguage(userId);
+                        const message = buildSpotFreedNotificationMessage(lang, advert, availableSpots);
                         await notificationService.sendNotification(userId, message, 'system');
                     }
                 }
@@ -430,21 +539,17 @@ class AdvertService {
             let allUsers = [...new Set([...participantsList, ...subscribersList, advert.userId])];
             allUsers = allUsers.filter(uid => uid !== currentUser.id);
 
-            const changesList = changes.map((change, i) => `${i + 1}. ${change}`).join('\n');
-
             for (const userId of allUsers) {
-                let message = '';
-
-                if (isAdmin && userId === advert.userId) {
-                    message = `[Администратор]\n\nВаше объявление было отредактировано\n\n`;
-                } else {
-                    message = `Объявление было отредактировано\n\n`;
-                }
-                message += `Адрес: ${advert.address}\n`;
-                message += `Дата: ${formatAdvertDate(advert.date)}\n`;
-                message += `Время: ${formatAdvertTime(advert.startTime)} - ${formatAdvertTime(advert.endTime)}\n\n`;
-                message += `Изменения:\n${changesList}\n\n`;
-                message += `Пожалуйста, проверьте актуальные данные в приложении.`;
+                const lang = await getUserLanguage(userId);
+                const changesList = changes
+                    .map((change, i) => `${i + 1}. ${formatAdvertChange(change, lang)}`)
+                    .join('\n');
+                const header = buildUpdateNotificationMessage(lang, isAdmin && userId === advert.userId)[0];
+                const changesLabel = lang === 'en' ? 'Changes' : 'Изменения';
+                const footer = lang === 'en'
+                    ? 'Please check the current data in the app.'
+                    : 'Пожалуйста, проверьте актуальные данные в приложении.';
+                const message = `${header}\n\n${buildAdvertDetails(advert, lang)}\n\n${changesLabel}:\n${changesList}\n\n${footer}`;
 
                 await notificationService.sendNotification(userId, message, 'system');
             }
@@ -515,25 +620,19 @@ class AdvertService {
         }
 
         for (const userId of allUsers) {
-            let message = '';
+            let mode = '';
 
             if (isAdminUser && advert.userId !== currentUser.id) {
-                if (userId === advert.userId) {
-                    message = `[Администратор]\n\nВаше объявление было удалено`;
-                } else {
-                    message = `Объявление было удалено`;
-                }
+                mode = userId === advert.userId ? 'admin-owner' : 'admin-other';
             } else {
                 if (userId === advert.userId) {
                     continue;
-                } else {
-                    message = `Объявление было удалено его создателем`;
                 }
+                mode = 'creator';
             }
 
-            message += `\n\nАдрес: ${advert.address}\n`;
-            message += `Дата: ${formatAdvertDate(advert.date)}\n`;
-            message += `Время: ${formatAdvertTime(advert.startTime)} - ${formatAdvertTime(advert.endTime)}`;
+            const lang = await getUserLanguage(userId);
+            const message = buildDeletedNotificationMessage(lang, mode, advert);
 
             await notificationService.sendNotification(userId, message, 'system');
         }
@@ -559,17 +658,10 @@ class AdvertService {
             throw new Error('Вы уже записаны на это событие');
         }
 
-        let startTimeStr = advert.startTime;
-        if (typeof startTimeStr !== 'string') {
-            startTimeStr = String(startTimeStr);
-        }
+        const eventDateTime = getAdvertStartDateTime(advert);
 
-        const eventDateTime = new Date(advert.date);
-        const [hours, minutes] = startTimeStr.split(':');
-        eventDateTime.setHours(parseInt(hours), parseInt(minutes));
-
-        if (eventDateTime < new Date()) {
-            throw new Error('Нельзя записаться на прошедшее событие');
+        if (!eventDateTime || eventDateTime <= new Date()) {
+            throw new Error('Нельзя записаться на начавшееся или прошедшее событие');
         }
 
         await advertRepository.addParticipant(advertId, userId);
@@ -638,6 +730,11 @@ class AdvertService {
             throw new Error('Вы уже участвуете в этом объявлении');
         }
 
+        const eventDateTime = getAdvertStartDateTime(advert);
+        if (!eventDateTime || eventDateTime <= new Date()) {
+            throw new Error('Нельзя записаться на начавшееся или прошедшее событие');
+        }
+
         await advertRepository.addSubscriber(advertId, userId);
         notifyAdvertsChanged('subscribed', advertId, userId);
         return { success: true };
@@ -665,15 +762,12 @@ class AdvertService {
         const participantsCount = await advertRepository.getParticipantsCount(advertId);
         if (participantsCount < advert.peopleCount) {
             const subscribers = await advertRepository.getSubscribers(advertId);
-            const message = `Освободилось место в объявлении!\n\n` +
-                `Адрес: ${advert.address}\n` +
-                `Дата: ${formatAdvertDate(advert.date)}\n` +
-                `Время: ${formatAdvertTime(advert.startTime)} - ${formatAdvertTime(advert.endTime)}\n\n` +
-                `Успейте записаться!`;
 
             for (const subscriber of subscribers) {
                 const userId = subscriber.UserId || subscriber.userId;
                 if (userId) {
+                    const lang = await getUserLanguage(userId);
+                    const message = buildSpotFreedNotificationMessage(lang, advert);
                     await notificationService.sendNotification(userId, message, 'system');
                 }
             }

@@ -6,6 +6,7 @@ import { useDialog } from '../../../context/DialogContext';
 import Button from '../../common/Button/Button';
 import userService from '../../../services/userService';
 import notificationService from '../../../services/notificationService';
+import { translateErrorMessage } from '../../../utils/errorMessages';
 import styles from './CreatorModal.module.css';
 
 const CreatorModal = () => {
@@ -53,14 +54,18 @@ const CreatorModal = () => {
             const updatedResponse = await userService.getUserById(selectedCreator.id);
             updateCreator(updatedResponse.user);
         } catch (err) {
-            setBlockError(err.message || 'Не удалось изменить статус пользователя');
+            setBlockError(translateErrorMessage(err.message, t) || t('errUserStatusFailed'));
         }
     };
 
     const handleSendNotification = async () => {
         if (!selectedCreator) return;
+        if (notificationText.length > 500) {
+            setNotificationError(t('notificationMaxLength'));
+            return;
+        }
         if (!notificationText.trim()) {
-            setNotificationError('Введите текст уведомления');
+            setNotificationError(t('errNotificationTextRequired'));
             return;
         }
         setNotificationError('');
@@ -69,7 +74,7 @@ const CreatorModal = () => {
             setNotificationText('');
             closeCreatorModal();
         } catch (err) {
-            setNotificationError(err.message || 'Ошибка отправки');
+            setNotificationError(translateErrorMessage(err.message, t) || t('errSendFailed'));
         }
     };
 
@@ -98,8 +103,9 @@ const CreatorModal = () => {
                                 placeholder="Введите текст уведомления..."
                                 value={notificationText}
                                 onChange={(e) => {
-                                    setNotificationText(e.target.value);
-                                    setNotificationError('');
+                                    const value = e.target.value;
+                                    setNotificationText(value);
+                                    setNotificationError(value.length > 500 ? t('notificationMaxLength') : '');
                                 }}
                             />
                             {notificationError && (

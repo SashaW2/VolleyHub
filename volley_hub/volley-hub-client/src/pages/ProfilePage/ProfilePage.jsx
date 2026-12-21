@@ -9,6 +9,7 @@ import PhoneInput from '../../components/common/PhoneInput/PhoneInput';
 import PasswordInput from '../../components/common/PasswordInput/PasswordInput';
 import ToggleButton from '../../components/common/ToggleButton/ToggleButton';
 import telegramService from '../../services/telegramService';
+import { translateErrorMessage } from '../../utils/errorMessages';
 import styles from './ProfilePage.module.css';
 
 const ProfilePage = () => {
@@ -112,17 +113,18 @@ const ProfilePage = () => {
 
     const validateEmail = useCallback((email) => {
         if (!email) return t('emailRequired');
+        if (email.length > 100) return t('emailMaxLength');
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!emailRegex.test(email)) return t('emailInvalid');
         return '';
     }, [t]);
 
     const validatePhone = useCallback((phone) => {
-        if (!phone) return '';
+        if (!phone) return t('errPhoneRequired');
         const phoneRegex = /^\+375 \d{2} \d{3}-\d{2}-\d{2}$/;
         if (!phoneRegex.test(phone)) return t('phoneInvalid');
         const digits = phone.replace(/\D/g, '');
-        if (digits.length !== 12) return t('phoneInvalid');
+        if (digits.length !== 12) return t('errPhoneIncomplete');
         return '';
     }, [t]);
 
@@ -133,6 +135,7 @@ const ProfilePage = () => {
 
     const validatePasswordStrength = useCallback((password) => {
         const errorsList = [];
+        if (password.length > 100) errorsList.push(t('passwordMaxLength'));
         if (password.length < 8) errorsList.push(t('passwordMinLength'));
         const hasUpperLatin = /[A-Z]/.test(password);
         const hasUpperCyrillic = /[А-ЯЁ]/.test(password);
@@ -177,7 +180,7 @@ const ProfilePage = () => {
                 error: ''
             }));
         } catch (err) {
-            setTelegram(prev => ({ ...prev, error: err.message || '' }));
+            setTelegram(prev => ({ ...prev, error: translateErrorMessage(err.message, t) || '' }));
         }
     }, []);
 
@@ -203,7 +206,7 @@ const ProfilePage = () => {
             const url = await telegramService.createLink();
             window.open(url, '_blank', 'noopener,noreferrer');
         } catch (err) {
-            setTelegram(prev => ({ ...prev, error: err.message || t('telegramLinkError') }));
+            setTelegram(prev => ({ ...prev, error: translateErrorMessage(err.message, t) || t('telegramLinkError') }));
         } finally {
             setTelegram(prev => ({ ...prev, loading: false }));
         }
@@ -221,7 +224,7 @@ const ProfilePage = () => {
                 paused: result.linked === false ? false : !result.enabled
             }));
         } catch (err) {
-            const errorText = err.message || t('telegramLinkError');
+            const errorText = translateErrorMessage(err.message, t) || t('telegramLinkError');
             await loadTelegramStatus();
             setTelegram(prev => ({ ...prev, error: errorText }));
         } finally {
@@ -235,7 +238,7 @@ const ProfilePage = () => {
             await telegramService.unlink();
             setTelegram(prev => ({ ...prev, linked: false, username: '', paused: false }));
         } catch (err) {
-            setTelegram(prev => ({ ...prev, error: err.message || t('telegramLinkError') }));
+            setTelegram(prev => ({ ...prev, error: translateErrorMessage(err.message, t) || t('telegramLinkError') }));
         } finally {
             setTelegram(prev => ({ ...prev, loading: false }));
         }
@@ -300,7 +303,7 @@ const ProfilePage = () => {
                 setProfileErrors({ ...profileErrors, email: t('emailExists') });
                 setMessage({ text: '', type: '' });
             } else {
-                setMessage({ text: err.message || t('updateError'), type: 'error' });
+                setMessage({ text: translateErrorMessage(err.message, t) || t('updateError'), type: 'error' });
             }
         } finally {
             setLoading(false);
@@ -318,7 +321,7 @@ const ProfilePage = () => {
             setPasswordStrength({ valid: false, errors: [] });
             setTimeout(() => setMessage({ text: '', type: '' }), 3000);
         } catch (err) {
-            setMessage({ text: err.message || t('updateError'), type: 'error' });
+            setMessage({ text: translateErrorMessage(err.message, t) || t('updateError'), type: 'error' });
         } finally {
             setLoadingPassword(false);
         }
@@ -329,7 +332,7 @@ const ProfilePage = () => {
         try {
             await deleteAccount();
         } catch (err) {
-            setMessage({ text: err.message || t('updateError'), type: 'error' });
+            setMessage({ text: translateErrorMessage(err.message, t) || t('updateError'), type: 'error' });
         }
     };
 
@@ -411,10 +414,12 @@ const ProfilePage = () => {
                             <div className={styles.fieldGroup}>
                                 <Input
                                     label={t('email')}
-                                    type="email"
+                                    type="text"
+                                    inputMode="email"
+                                    autoComplete="email"
+                                    spellCheck={false}
                                     value={profile.email}
                                     onChange={(e) => handleFieldChange('email', e.target.value)}
-                                    required
                                 />
                                 {profileErrors.email && <span className={styles.fieldError}>{profileErrors.email}</span>}
                             </div>

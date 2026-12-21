@@ -11,6 +11,7 @@ import Button from '../../components/common/Button/Button';
 import Modal from '../../components/common/Modal/Modal';
 import advertService from '../../services/advertService';
 import locationService from '../../services/locationService';
+import { translateErrorMessage } from '../../utils/errorMessages';
 import styles from './AdvertDetailsPage.module.css';
 
 const getLevelPower = (level) => {
@@ -50,6 +51,8 @@ const AdvertDetailsPage = () => {
         onConfirm: null
     });
 
+    const advertLoadSeqRef = useRef(0);
+    const subscribeInFlightRef = useRef(false);
     const mapRef = useRef(null);
     const mapInstanceRef = useRef(null);
     const placemarkRef = useRef(null);
@@ -74,8 +77,10 @@ const AdvertDetailsPage = () => {
     }, [id]);
 
     const loadAdvert = async ({ silent = false } = {}) => {
+        const seq = ++advertLoadSeqRef.current;
         try {
             const response = await advertService.getAdvertById(id);
+            if (seq !== advertLoadSeqRef.current) return;
             setAdvert(response.advert);
             if (silent) {
                 setError('');
@@ -97,7 +102,7 @@ const AdvertDetailsPage = () => {
             setParticipants(response.participants || []);
             setParticipantsError('');
         } catch (err) {
-            setParticipantsError(err.message || t('participantsListError'));
+            setParticipantsError(translateErrorMessage(err.message, t) || t('participantsListError'));
         }
     };
 
@@ -323,7 +328,7 @@ const AdvertDetailsPage = () => {
             const response = await advertService.getParticipants(id);
             setParticipants(response.participants || []);
         } catch (err) {
-            setParticipantsError(err.message || t('participantsListError'));
+            setParticipantsError(translateErrorMessage(err.message, t) || t('participantsListError'));
         } finally {
             setParticipantsLoading(false);
         }
@@ -439,14 +444,23 @@ const AdvertDetailsPage = () => {
     };
 
     const doSubscribeAction = async () => {
+        if (subscribeInFlightRef.current) return;
+        subscribeInFlightRef.current = true;
         try {
             const isCurrentlyParticipating = advert.isParticipating;
             const isCurrentlySubscribed = advert.isSubscribed;
             const isFull = advert.participantsCount >= advert.peopleCount;
 
+            const eventTime = getEventTime();
+            if (!isCurrentlyParticipating && !isCurrentlySubscribed && eventTime && Date.now() >= eventTime) {
+                alertDialog(t('subscribeAfterStart'));
+                return;
+            }
+
             if (isCurrentlyParticipating) {
                 if (canUnsubscribe()) {
                     await advertService.unsubscribeFromAdvert(id);
+                    advertLoadSeqRef.current += 1;
                     setAdvert(prev => ({
                         ...prev,
                         isParticipating: false,
@@ -458,18 +472,21 @@ const AdvertDetailsPage = () => {
                 }
             } else if (isCurrentlySubscribed) {
                 await advertService.unsubscribeFromWaitingList(id);
+                advertLoadSeqRef.current += 1;
                 setAdvert(prev => ({
                     ...prev,
                     isSubscribed: false
                 }));
             } else if (isFull && !isCurrentlyParticipating && !isCurrentlySubscribed) {
                 await advertService.subscribeToWaitingList(id);
+                advertLoadSeqRef.current += 1;
                 setAdvert(prev => ({
                     ...prev,
                     isSubscribed: true
                 }));
             } else {
                 await advertService.subscribeToAdvert(id);
+                advertLoadSeqRef.current += 1;
                 setAdvert(prev => ({
                     ...prev,
                     isParticipating: true,
@@ -478,7 +495,9 @@ const AdvertDetailsPage = () => {
                 }));
             }
         } catch (err) {
-            alertDialog(err.message);
+            alertDialog(translateErrorMessage(err.message, t));
+        } finally {
+            subscribeInFlightRef.current = false;
         }
     };
 
@@ -511,7 +530,7 @@ const AdvertDetailsPage = () => {
             await advertService.deleteAdvert(id);
             navigate('/');
         } catch (err) {
-            alertDialog(err.message);
+            alertDialog(translateErrorMessage(err.message, t));
         }
     };
 

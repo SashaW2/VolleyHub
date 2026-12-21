@@ -1,8 +1,8 @@
 const app = require('./src/app');
 const sequelize = require('./src/config/database');
-const cron = require('node-cron');
 const advertService = require('./src/services/advertService');
 const advertRepository = require('./src/repositories/advertRepository');
+const userRepository = require('./src/repositories/userRepository');
 const notificationService = require('./src/services/notificationService');
 const telegramService = require('./src/services/telegramService');
 require('dotenv').config();
@@ -32,7 +32,7 @@ const startServer = async () => {
             console.log(`Server running on port ${PORT}`);
         });
 
-        cron.schedule('* * * * *', async () => {
+        const checkReminders = async () => {
             try {
                 const now = new Date();
                 const allAdverts = await advertService.getAllAdverts({});
@@ -87,22 +87,44 @@ const startServer = async () => {
                             const totalMinutes = Math.floor(timeLeft / (60 * 1000));
                             const h = Math.floor(totalMinutes / 60);
                             const m = totalMinutes % 60;
-                            const timeInfo = h > 0 ? `${h} час. ${m} мин.` : `${m} мин.`;
+                            const timeInfoRu = h > 0 ? `${h} час. ${m} мин.` : `${m} мин.`;
+                            const timeInfoEn = h > 0 ? `${h} h ${m} min` : `${m} min`;
 
                             const dateStr = dateStrRaw.split('-').reverse().join('.');
                             const endTimeStr = `${String(endHours).padStart(2, '0')}:${String(endMinutes).padStart(2, '0')}`;
 
-                            let notificationText = `Игра начнётся через ${timeInfo}!\nАдрес: ${advert.address}\nДата: ${dateStr}\nВремя: ${displayTime} - ${endTimeStr}`;
+                            const canUnsubscribe = timeLeft > 60 * 60 * 1000;
 
-                            if (participantIds.length < advert.peopleCount) {
-                                notificationText += `\nУчастников: ${participantIds.length}/${advert.peopleCount}\nВы можете отписаться в течение следующего часа`;
+                            for (const participantId of participantIds) {
+                                let lang = 'ru';
+                                try {
+                                    const user = await userRepository.findById(participantId);
+                                    lang = user && String(user.language).toLowerCase() === 'en' ? 'en' : 'ru';
+                                } catch (error) {
+                                    lang = 'ru';
+                                }
+
+                                let notificationText;
+                                if (lang === 'en') {
+                                    notificationText = `The game starts in ${timeInfoEn}!\nAddress: ${advert.address}\nDate: ${dateStr}\nTime: ${displayTime} - ${endTimeStr}`;
+                                    if (participantIds.length < advert.peopleCount) {
+                                        notificationText += `\nParticipants: ${participantIds.length}/${advert.peopleCount}`;
+                                        notificationText += canUnsubscribe
+                                            ? '\nYou can unsubscribe no later than 1 hour before the game starts'
+                                            : '\nUnsubscription is no longer available: less than 1 hour remains before the start';
+                                    }
+                                } else {
+                                    notificationText = `Игра начнётся через ${timeInfoRu}!\nАдрес: ${advert.address}\nДата: ${dateStr}\nВремя: ${displayTime} - ${endTimeStr}`;
+                                    if (participantIds.length < advert.peopleCount) {
+                                        notificationText += `\nУчастников: ${participantIds.length}/${advert.peopleCount}`;
+                                        notificationText += canUnsubscribe
+                                            ? '\nОтписаться можно не позднее чем за 1 час до начала игры'
+                                            : '\nОтписка уже недоступна: до начала игры осталось менее 1 часа';
+                                    }
+                                }
+
+                                await notificationService.sendNotification(participantId, notificationText, 'reminder');
                             }
-
-                            await notificationService.sendBulkNotification(
-                                participantIds,
-                                notificationText,
-                                'reminder'
-                            );
 
                             await advertRepository.update(advert.id, { twoHourNotificationSent: true });
                         }
@@ -111,7 +133,13 @@ const startServer = async () => {
             } catch (error) {
                 console.error('Cron job error:', error);
             }
-        });
+        };
+
+        const msToNextMinute = 60 * 1000 - (Date.now() % (60 * 1000));
+        setTimeout(() => {
+            checkReminders();
+            setInterval(checkReminders, 60 * 1000);
+        }, msToNextMinute);
 
     } catch (error) {
         console.error('Unable to start server:', error.message);

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import Button from '../common/Button/Button';
 import Input from '../common/Input/Input';
+import { translateErrorMessage } from '../../utils/errorMessages';
 import styles from './NearestAddressModal.module.css';
 
 const NearestAddressModal = ({ isOpen, onClose, initialAddress, onConfirm }) => {
@@ -19,7 +20,7 @@ const NearestAddressModal = ({ isOpen, onClose, initialAddress, onConfirm }) => 
 
     const handleChange = (value) => {
         setAddress(value);
-        setError('');
+        setError(value.length > 255 ? t('addressMaxLength') : '');
     };
 
     const handleSubmit = async () => {
@@ -28,12 +29,16 @@ const NearestAddressModal = ({ isOpen, onClose, initialAddress, onConfirm }) => 
             setError(t('addressRequired'));
             return;
         }
+        if (trimmed.length > 255) {
+            setError(t('addressMaxLength'));
+            return;
+        }
         setLoading(true);
         setError('');
         try {
             await onConfirm(trimmed);
         } catch (e) {
-            setError(e?.message || t('addressInvalid'));
+            setError(translateErrorMessage(e?.message, t) || t('addressInvalid'));
         } finally {
             setLoading(false);
         }

@@ -7,6 +7,7 @@ import Button from '../../components/common/Button/Button';
 import Input from '../../components/common/Input/Input';
 import ToggleButton from '../../components/common/ToggleButton/ToggleButton';
 import advertService from '../../services/advertService';
+import { translateErrorMessage } from '../../utils/errorMessages';
 import styles from './AddAdvertPage.module.css';
 
 const AddAdvertPage = () => {
@@ -117,6 +118,12 @@ const AddAdvertPage = () => {
 
     const validateAddressEmpty = (address) => {
         if (!address) return t('addressRequired');
+        if (address.length > 255) return t('addressMaxLength');
+        return '';
+    };
+
+    const validateDescription = (description) => {
+        if (description && description.length > 1000) return t('descriptionMaxLength');
         return '';
     };
 
@@ -181,25 +188,19 @@ const AddAdvertPage = () => {
             return t('durationMax');
         }
 
-        if (!editId) {
-            const now = new Date();
-            const selectedDateTime = new Date(date);
-            const [hours, minutes] = startTime.split(':');
-            selectedDateTime.setHours(parseInt(hours), parseInt(minutes), 0, 0);
+        const now = new Date();
+        const selectedDateTime = new Date(date);
+        const [hours, minutes] = startTime.split(':');
+        selectedDateTime.setHours(parseInt(hours), parseInt(minutes), 0, 0);
 
-            if (isOvernight && selectedDateTime <= now) {
-                selectedDateTime.setDate(selectedDateTime.getDate() + 1);
-            }
+        if (isOvernight && selectedDateTime <= now) {
+            selectedDateTime.setDate(selectedDateTime.getDate() + 1);
+        }
 
-            const threeHoursLater = new Date(now);
-            threeHoursLater.setHours(now.getHours() + 3);
+        const threeHoursLater = new Date(now.getTime() + 3 * 60 * 60 * 1000);
 
-            const todayStr = now.toISOString().split('T')[0];
-            const selectedDateStr = selectedDateTime.toISOString().split('T')[0];
-
-            if (selectedDateStr === todayStr && selectedDateTime < threeHoursLater) {
-                return t('timeTooSoon');
-            }
+        if (selectedDateTime < threeHoursLater) {
+            return t('timeTooSoon');
         }
 
         return '';
@@ -255,6 +256,9 @@ const AddAdvertPage = () => {
         } else if (name === 'gameLevel') {
             const levelError = validateGameLevel(value);
             setErrors(prev => ({ ...prev, gameLevel: levelError }));
+        } else if (name === 'description') {
+            const descriptionError = validateDescription(value);
+            setErrors(prev => ({ ...prev, description: descriptionError }));
         }
     };
 
@@ -323,6 +327,12 @@ const AddAdvertPage = () => {
             isValid = false;
         }
 
+        const descriptionError = validateDescription(formData.description);
+        if (descriptionError) {
+            newErrors.description = descriptionError;
+            isValid = false;
+        }
+
         setErrors(newErrors);
         return isValid;
     };
@@ -366,9 +376,9 @@ const AddAdvertPage = () => {
                     );
 
                     if (addressError) {
-                        setErrors({ address: addressError });
+                        setErrors({ address: translateErrorMessage(addressError, t) });
                     } else {
-                        setErrors({ general: response.errors.join(', ') });
+                        setErrors({ general: response.errors.map(e => translateErrorMessage(e, t)).join(', ') });
                     }
                 } else if (response.message) {
                     const errorMessage = response.message;
@@ -376,9 +386,9 @@ const AddAdvertPage = () => {
                         setErrors({ general: t('overlappingAdvert') });
                     } else if (errorMessage.toLowerCase().includes('адрес') ||
                         errorMessage.toLowerCase().includes('формат')) {
-                        setErrors({ address: errorMessage });
+                        setErrors({ address: translateErrorMessage(errorMessage, t) });
                     } else {
-                        setErrors({ general: errorMessage });
+                        setErrors({ general: translateErrorMessage(errorMessage, t) });
                     }
                 } else {
                     setErrors({ general: t('saveError') });
@@ -397,16 +407,16 @@ const AddAdvertPage = () => {
                     e.toLowerCase().includes('формат')
                 );
                 if (addressError) {
-                    setErrors({ address: addressError });
+                    setErrors({ address: translateErrorMessage(addressError, t) });
                 } else {
-                    setErrors({ general: err.errors.join(', ') });
+                    setErrors({ general: err.errors.map(e => translateErrorMessage(e, t)).join(', ') });
                 }
             } else if (err.message) {
                 if (err.message.toLowerCase().includes('адрес') ||
                     err.message.toLowerCase().includes('формат')) {
-                    setErrors({ address: err.message });
+                    setErrors({ address: translateErrorMessage(err.message, t) });
                 } else {
-                    setErrors({ general: err.message });
+                    setErrors({ general: translateErrorMessage(err.message, t) });
                 }
             } else {
                 setErrors({ general: t('saveError') });
@@ -530,13 +540,16 @@ const AddAdvertPage = () => {
                             </div>
                         </div>
 
-                        <textarea
-                            className={styles.textarea}
-                            placeholder={t('descriptionPlaceholder')}
-                            rows="4"
-                            value={formData.description}
-                            onChange={(e) => setFormData({...formData, description: e.target.value})}
-                        />
+                        <div className={styles.fieldGroup}>
+                            <textarea
+                                className={styles.textarea}
+                                placeholder={t('descriptionPlaceholder')}
+                                rows="4"
+                                value={formData.description}
+                                onChange={(e) => handleFieldChange('description', e.target.value)}
+                            />
+                            {errors.description && <span className={styles.fieldError}>{errors.description}</span>}
+                        </div>
 
                         <div className={styles.actions}>
                             <Button type="button" variant="outline" onClick={() => navigate(-1)}>{t('cancel')}</Button>

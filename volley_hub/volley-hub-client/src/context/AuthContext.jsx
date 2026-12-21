@@ -11,6 +11,16 @@ export const useAuth = () => {
     return context;
 };
 
+const GUEST_HOME_KEYS = ['homePageFilters:__guest__', 'homePageActiveTab:__guest__'];
+
+const clearGuestHomeState = () => {
+    try {
+        GUEST_HOME_KEYS.forEach((key) => sessionStorage.removeItem(key));
+    } catch (e) {
+        // sessionStorage may be unavailable
+    }
+};
+
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -36,6 +46,7 @@ export const AuthProvider = ({ children }) => {
             const token = authService.getToken();
 
             if (token && currentUser) {
+                clearGuestHomeState();
                 setUser(currentUser);
                 applyUserSettings(currentUser);
             } else {
@@ -50,6 +61,7 @@ export const AuthProvider = ({ children }) => {
     const login = async (email, password) => {
         try {
             const response = await authService.login(email, password);
+            clearGuestHomeState();
             setUser(response.user);
             applyUserSettings(response.user);
             return response;
@@ -61,6 +73,7 @@ export const AuthProvider = ({ children }) => {
     const register = async (userData) => {
         try {
             const response = await authService.register(userData);
+            clearGuestHomeState();
             setUser(response.user);
             applyUserSettings(response.user);
             return response;

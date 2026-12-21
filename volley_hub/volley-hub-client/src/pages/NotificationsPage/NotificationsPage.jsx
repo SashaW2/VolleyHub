@@ -5,6 +5,7 @@ import notificationService from '../../services/notificationService';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useDialog } from '../../context/DialogContext';
+import { translateErrorMessage } from '../../utils/errorMessages';
 import styles from './NotificationsPage.module.css';
 
 const NotificationsPage = () => {
@@ -44,7 +45,7 @@ const NotificationsPage = () => {
                 window.dispatchEvent(new CustomEvent('notificationsChanged'));
             }
         } catch (error) {
-            alertDialog(error.message);
+            alertDialog(translateErrorMessage(error.message, t));
         }
     };
 
@@ -58,7 +59,7 @@ const NotificationsPage = () => {
             ));
             window.dispatchEvent(new CustomEvent('notificationsChanged'));
         } catch (error) {
-            alertDialog(error.message);
+            alertDialog(translateErrorMessage(error.message, t));
         }
     };
 
@@ -71,7 +72,7 @@ const NotificationsPage = () => {
                 window.dispatchEvent(new CustomEvent('notificationsChanged'));
             }
         } catch (error) {
-            alertDialog(error.message);
+            alertDialog(translateErrorMessage(error.message, t));
         }
     };
 
@@ -84,7 +85,7 @@ const NotificationsPage = () => {
             setNotifications([]);
             window.dispatchEvent(new CustomEvent('notificationsChanged'));
         } catch (error) {
-            alertDialog(error.message);
+            alertDialog(translateErrorMessage(error.message, t));
         } finally {
             setDeletingAll(false);
         }

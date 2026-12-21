@@ -44,6 +44,12 @@ class AuthController {
             if (!email || !password) {
                 return res.status(400).json({ success: false, message: 'Email и пароль обязательны' });
             }
+            if (email.length > 100) {
+                return res.status(400).json({ success: false, message: 'Email не должен превышать 100 символов' });
+            }
+            if (password.length > 100) {
+                return res.status(400).json({ success: false, message: 'Пароль не должен превышать 100 символов' });
+            }
 
             const { user, token } = await authService.login(email, password);
 

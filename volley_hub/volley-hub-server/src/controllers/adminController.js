@@ -26,6 +26,26 @@ const formatAdvertTime = (value) => {
     return match ? `${match[1]}:${match[2]}` : String(value);
 };
 
+const getUserLanguage = async (userId) => {
+    if (!userId) return 'ru';
+    try {
+        const user = await userRepository.findById(userId);
+        return user && String(user.language).toLowerCase() === 'en' ? 'en' : 'ru';
+    } catch (error) {
+        return 'ru';
+    }
+};
+
+const buildBlockedAdvertMessage = (advert, lang) => {
+    const details = lang === 'en'
+        ? `Address: ${advert.address}\nDate: ${formatAdvertDate(advert.date)}\nTime: ${formatAdvertTime(advert.startTime)} - ${formatAdvertTime(advert.endTime)}`
+        : `Адрес: ${advert.address}\nДата: ${formatAdvertDate(advert.date)}\nВремя: ${formatAdvertTime(advert.startTime)} - ${formatAdvertTime(advert.endTime)}`;
+    if (lang === 'en') {
+        return `The creator of the advert you signed up for or subscribed to was blocked. The advert is hidden.\n\n${details}\n\nYou were automatically unsubscribed from this advert.`;
+    }
+    return `Создатель объявления, на которое вы были записаны или подписаны, был заблокирован. Объявление скрыто.\n\n${details}\n\nВы автоматически отписаны от этого объявления.`;
+};
+
 const hideBlockedUserAdverts = async (userId) => {
     const adverts = await advertRepository.findByUserId(userId);
 
@@ -39,14 +59,10 @@ const hideBlockedUserAdverts = async (userId) => {
                 .filter(recipientId => recipientId && String(recipientId) !== String(userId))
         )];
 
-        if (recipientIds.length > 0) {
-            const message = `Создатель объявления, на которое вы были записаны или подписаны, был заблокирован. Объявление скрыто.\n\n` +
-                `Адрес: ${advert.address}\n` +
-                `Дата: ${formatAdvertDate(advert.date)}\n` +
-                `Время: ${formatAdvertTime(advert.startTime)} - ${formatAdvertTime(advert.endTime)}\n\n` +
-                `Вы автоматически отписаны от этого объявления.`;
-
-            await notificationService.sendBulkNotification(recipientIds, message, 'system');
+        for (const recipientId of recipientIds) {
+            const lang = await getUserLanguage(recipientId);
+            const message = buildBlockedAdvertMessage(advert, lang);
+            await notificationService.sendNotification(recipientId, message, 'system');
         }
 
         await advertRepository.clearParticipants(advert.id);
@@ -144,9 +160,12 @@ class AdminController {
             await userRepository.update(id, { isBlocked: true });
 
             try {
-                await telegramService.unlinkUser(
+                const targetLang = await getUserLanguage(id);
+            await telegramService.unlinkUser(
                     id,
-                    'Аккаунт Volley Hub был заблокирован администратором, поэтому этот Telegram отвязан от него. Уведомления больше не приходят.'
+                    targetLang === 'en'
+                        ? 'Your Volley Hub account was blocked by an administrator, so this Telegram has been unlinked. Notifications will no longer be sent.'
+                        : 'Аккаунт Volley Hub был заблокирован администратором, поэтому этот Telegram отвязан от него. Уведомления больше не приходят.'
                 );
             } catch (telegramError) {
                 console.error('Telegram unlink on user block error:', telegramError.message);
@@ -193,8 +212,13 @@ class AdminController {
             if (!userId || !text) {
                 return res.status(400).json({ success: false, message: 'Не указан пользователь или текст уведомления' });
             }
+            if (text.length > 500) {
+                return res.status(400).json({ success: false, message: 'Текст уведомления не должен превышать 500 символов' });
+            }
 
-            await notificationService.sendNotification(userId, `[АДМИН] ${text}`, 'admin');
+            const targetUser = await userRepository.findById(userId);
+            const prefix = targetUser && String(targetUser.language).toLowerCase() === 'en' ? '[ADMIN]' : '[АДМИН]';
+            await notificationService.sendNotification(userId, `${prefix} ${text}`, 'admin');
 
             res.json({ success: true, message: 'Уведомление отправлено' });
         } catch (error) {

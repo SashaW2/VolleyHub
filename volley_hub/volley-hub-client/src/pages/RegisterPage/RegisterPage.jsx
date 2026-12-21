@@ -8,6 +8,7 @@ import Input from '../../components/common/Input/Input';
 import PhoneInput from '../../components/common/PhoneInput/PhoneInput';
 import PasswordInput from '../../components/common/PasswordInput/PasswordInput';
 import ToggleButton from '../../components/common/ToggleButton/ToggleButton';
+import { translateErrorMessage } from '../../utils/errorMessages';
 import styles from './RegisterPage.module.css';
 
 const RegisterPage = () => {
@@ -79,15 +80,16 @@ const RegisterPage = () => {
 
     const validatePasswordRealtime = (password) => {
         const errorsList = [];
-        if (password.length < 8) errorsList.push('минимум 8 символов');
+        if (password.length > 100) errorsList.push(t('passwordMaxLength'));
+        if (password.length < 8) errorsList.push(t('passwordMinLength'));
         const hasUpperLatin = /[A-Z]/.test(password);
         const hasUpperCyrillic = /[А-ЯЁ]/.test(password);
-        if (!hasUpperLatin && !hasUpperCyrillic) errorsList.push('заглавную букву (A-Z или А-Я)');
+        if (!hasUpperLatin && !hasUpperCyrillic) errorsList.push(t('passwordUpperRequired'));
         const hasLowerLatin = /[a-z]/.test(password);
         const hasLowerCyrillic = /[а-яё]/.test(password);
-        if (!hasLowerLatin && !hasLowerCyrillic) errorsList.push('строчную букву (a-z или а-я)');
-        if (!/[0-9]/.test(password)) errorsList.push('цифру (0-9)');
-        if (!/[!@#$%^&*]/.test(password)) errorsList.push('спецсимвол (!@#$%^&*)');
+        if (!hasLowerLatin && !hasLowerCyrillic) errorsList.push(t('passwordLowerRequired'));
+        if (!/[0-9]/.test(password)) errorsList.push(t('passwordDigitRequired'));
+        if (!/[!@#$%^&*]/.test(password)) errorsList.push(t('passwordSpecialRequired'));
         return errorsList;
     };
 
@@ -95,59 +97,61 @@ const RegisterPage = () => {
         const errorsList = validatePasswordRealtime(formData.password);
         setPasswordErrors(errorsList);
         if (formData.confirmPassword && formData.password !== formData.confirmPassword) {
-            setErrors(prev => ({ ...prev, confirmPassword: 'Пароли не совпадают' }));
+            setErrors(prev => ({ ...prev, confirmPassword: t('passwordsDoNotMatch') }));
         } else {
             setErrors(prev => ({ ...prev, confirmPassword: '' }));
         }
     }, [formData.password, formData.confirmPassword]);
 
     const validateName = (name) => {
-        if (!name) return 'Имя обязательно';
-        if (name.length < 2) return 'Имя должно содержать минимум 2 символа';
-        if (name.length > 100) return 'Имя не должно превышать 100 символов';
+        if (!name) return t('nameRequired');
+        if (name.length < 2) return t('nameMinLength');
+        if (name.length > 100) return t('nameMaxLength');
         const nameRegex = /^[A-Za-zА-Яа-я\s]+$/;
-        if (!nameRegex.test(name)) return 'Имя может содержать только буквы и пробелы';
+        if (!nameRegex.test(name)) return t('nameInvalid');
         return '';
     };
 
     const validateEmail = (email) => {
-        if (!email) return 'Email обязателен';
+        if (!email) return t('emailRequired');
+        if (email.length > 100) return t('emailMaxLength');
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(email)) return 'Введите корректный email (example@domain.com)';
+        if (!emailRegex.test(email)) return t('emailInvalid');
         return '';
     };
 
     const validatePhone = (phone) => {
-        if (!phone) return 'Телефон обязателен';
+        if (!phone) return t('errPhoneRequired');
         const phoneRegex = /^\+375 \d{2} \d{3}-\d{2}-\d{2}$/;
-        if (!phoneRegex.test(phone)) return 'Телефон должен быть в формате +375 XX XXX-XX-XX';
+        if (!phoneRegex.test(phone)) return t('phoneInvalid');
         const digits = phone.replace(/\D/g, '');
-        if (digits.length !== 12) return 'Введите полный номер телефона (9 цифр после кода)';
+        if (digits.length !== 12) return t('errPhoneIncomplete');
         return '';
     };
 
     const validatePassword = (password) => {
-        if (!password) return 'Пароль обязателен';
-        if (password.length < 8) return 'Пароль должен содержать минимум 8 символов';
+        if (!password) return t('errPasswordRequired');
+        if (password.length > 100) return t('passwordMaxLength');
+        if (password.length < 8) return t('errPasswordTooShort');
         const hasUpperLatin = /[A-Z]/.test(password);
         const hasUpperCyrillic = /[А-ЯЁ]/.test(password);
-        if (!hasUpperLatin && !hasUpperCyrillic) return 'Пароль должен содержать заглавную букву (A-Z или А-Я)';
+        if (!hasUpperLatin && !hasUpperCyrillic) return t('errPasswordUpper');
         const hasLowerLatin = /[a-z]/.test(password);
         const hasLowerCyrillic = /[а-яё]/.test(password);
-        if (!hasLowerLatin && !hasLowerCyrillic) return 'Пароль должен содержать строчную букву (a-z или а-я)';
-        if (!/[0-9]/.test(password)) return 'Пароль должен содержать цифру (0-9)';
-        if (!/[!@#$%^&*]/.test(password)) return 'Пароль должен содержать спецсимвол (!@#$%^&*)';
+        if (!hasLowerLatin && !hasLowerCyrillic) return t('errPasswordLower');
+        if (!/[0-9]/.test(password)) return t('errPasswordDigit');
+        if (!/[!@#$%^&*]/.test(password)) return t('errPasswordSpecial');
         return '';
     };
 
     const validateConfirmPassword = (confirmPassword, password) => {
-        if (!confirmPassword) return 'Подтверждение пароля обязательно';
-        if (confirmPassword !== password) return 'Пароли не совпадают';
+        if (!confirmPassword) return t('errConfirmPasswordRequired');
+        if (confirmPassword !== password) return t('passwordsDoNotMatch');
         return '';
     };
 
     const validateGameLevel = (level) => {
-        if (!level) return 'Выберите уровень игры';
+        if (!level) return t('gameLevelRequired');
         return '';
     };
 
@@ -204,9 +208,9 @@ const RegisterPage = () => {
             navigate('/');
         } catch (err) {
             if (err.message?.includes('email') || err.message?.includes('Email')) {
-                setErrors({ ...errors, email: 'Пользователь с таким email уже существует' });
+                setErrors({ ...errors, email: t('emailExists') });
             } else {
-                setErrors({ ...errors, general: err.message || 'Ошибка регистрации' });
+                setErrors({ ...errors, general: translateErrorMessage(err.message, t) || t('errRegisterFailed') });
             }
         } finally {
             setLoading(false);
@@ -239,7 +243,10 @@ const RegisterPage = () => {
                         <div className={styles.fieldGroup}>
                             <Input
                                 label={t('email')}
-                                type="email"
+                                type="text"
+                                inputMode="email"
+                                autoComplete="email"
+                                spellCheck={false}
                                 placeholder="example@mail.com"
                                 value={formData.email}
                                 onChange={(e) => handleFieldChange('email', e.target.value)}

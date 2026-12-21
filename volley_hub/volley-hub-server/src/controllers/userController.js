@@ -95,6 +95,9 @@ class UserController {
             if (newPassword.length < 8) {
                 return res.status(400).json({ success: false, message: 'Пароль должен содержать минимум 8 символов' });
             }
+            if (newPassword.length > 100) {
+                return res.status(400).json({ success: false, message: 'Пароль не должен превышать 100 символов' });
+            }
 
             await userRepository.update(req.user.id, { password: newPassword });
             res.json({ success: true, message: 'Пароль успешно изменен' });
@@ -106,9 +109,13 @@ class UserController {
     async deleteAccount(req, res) {
         try {
             try {
-                await telegramService.unlinkUser(
+                const userLang = (await userRepository.findById(req.user.id))?.language;
+            const isEn = String(userLang).toLowerCase() === 'en';
+            await telegramService.unlinkUser(
                     req.user.id,
-                    'Аккаунт Volley Hub был удалён, поэтому этот Telegram отвязан от него. Уведомления больше не приходят.'
+                    isEn
+                        ? 'Your Volley Hub account was deleted, so this Telegram has been unlinked. Notifications will no longer be sent.'
+                        : 'Аккаунт Volley Hub был удалён, поэтому этот Telegram отвязан от него. Уведомления больше не приходят.'
                 );
             } catch (telegramError) {
                 console.error('Telegram unlink on account delete error:', telegramError.message);

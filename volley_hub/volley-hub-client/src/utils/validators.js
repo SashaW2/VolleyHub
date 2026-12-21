@@ -82,6 +82,8 @@ export const validateUser = (data) => {
 
     if (!data.email?.trim()) {
         errors.email = 'Введите email';
+    } else if (data.email.length > 100) {
+        errors.email = 'Email не должен превышать 100 символов';
     } else {
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!emailRegex.test(data.email)) {

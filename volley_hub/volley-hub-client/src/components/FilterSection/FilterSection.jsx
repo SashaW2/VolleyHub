@@ -7,6 +7,7 @@ import Input from '../common/Input/Input';
 import ToggleButton from '../common/ToggleButton/ToggleButton';
 import advertService from '../../services/advertService';
 import locationService from '../../services/locationService';
+import { translateErrorMessage } from '../../utils/errorMessages';
 import styles from './FilterSection.module.css';
 
 const FilterSection = ({ onApplyFilters, initialFilters = {}, onClear }) => {
@@ -30,6 +31,7 @@ const FilterSection = ({ onApplyFilters, initialFilters = {}, onClear }) => {
     });
 
     const [addressError, setAddressError] = useState('');
+    const [streetError, setStreetError] = useState('');
     const [validatingAddress, setValidatingAddress] = useState(false);
     const [streetSuggestions, setStreetSuggestions] = useState([]);
     const [showSuggestions, setShowSuggestions] = useState(false);
@@ -157,6 +159,7 @@ const FilterSection = ({ onApplyFilters, initialFilters = {}, onClear }) => {
 
     const handleStreetChange = (value) => {
         setFilters({ ...filters, street: value });
+        setStreetError(value.length > 255 ? t('streetMaxLength') : '');
         filterStreets(value);
     };
 
@@ -167,6 +170,7 @@ const FilterSection = ({ onApplyFilters, initialFilters = {}, onClear }) => {
 
     const handleSelectStreet = (street) => {
         setFilters({ ...filters, street: street });
+        setStreetError('');
         setShowSuggestions(false);
     };
 
@@ -217,8 +221,16 @@ const FilterSection = ({ onApplyFilters, initialFilters = {}, onClear }) => {
     };
 
     const handleApply = async () => {
+        if (filters.street.length > 255) {
+            setStreetError(t('streetMaxLength'));
+            return;
+        }
         if (filters.useNearestLocations && !filters.userAddress.trim()) {
             setAddressError(t('addressRequired'));
+            return;
+        }
+        if (filters.userAddress.length > 255) {
+            setAddressError(t('addressMaxLength'));
             return;
         }
         setAddressError('');
@@ -235,7 +247,7 @@ const FilterSection = ({ onApplyFilters, initialFilters = {}, onClear }) => {
             try {
                 filtersToSend.userAddress = await locationService.validateAddress(filtersToSend.userAddress.trim());
             } catch (e) {
-                setAddressError(e?.message || t('addressInvalid'));
+                setAddressError(translateErrorMessage(e?.message, t) || t('addressInvalid'));
                 setValidatingAddress(false);
                 return;
             }
@@ -257,6 +269,7 @@ const FilterSection = ({ onApplyFilters, initialFilters = {}, onClear }) => {
         };
         setFilters(resetFilters);
         setAddressError('');
+        setStreetError('');
         if (onClear) {
             onClear();
         } else {
@@ -282,6 +295,7 @@ const FilterSection = ({ onApplyFilters, initialFilters = {}, onClear }) => {
                             <Input
                                 placeholder={t('streetPlaceholder')}
                                 value={filters.street}
+                                error={streetError}
                                 onChange={(e) => handleStreetChange(e.target.value)}
                                 onFocus={handleStreetFocus}
                             />
@@ -401,8 +415,9 @@ const FilterSection = ({ onApplyFilters, initialFilters = {}, onClear }) => {
                                     placeholder={t('yourAddress')}
                                     value={filters.userAddress}
                                     onChange={(e) => {
-                                        setFilters({...filters, userAddress: e.target.value});
-                                        setAddressError('');
+                                        const value = e.target.value;
+                                        setFilters({...filters, userAddress: value});
+                                        setAddressError(value.length > 255 ? t('addressMaxLength') : '');
                                     }}
                                     style={{ marginTop: '1rem' }}
                                 />
