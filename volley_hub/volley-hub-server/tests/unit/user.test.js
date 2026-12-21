@@ -142,7 +142,8 @@ describe('DeleteUserTests', () => {
             delete: async (id) => {
                 deletedId = id;
                 return true;
-            }
+            },
+            findById: async () => null
         }));
         t.after(stub(telegramService, {
             unlinkUser: async (id) => {

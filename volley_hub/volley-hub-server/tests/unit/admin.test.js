@@ -144,6 +144,9 @@ describe('AdminTests', () => {
                 return { Id: 1 };
             }
         }));
+        t.after(stub(userRepository, {
+            findById: async () => null
+        }));
 
         const res = makeRes();
         await adminController.sendNotification({ body: { userId: 5, text: 'Проверка' } }, res);

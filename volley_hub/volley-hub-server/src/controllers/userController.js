@@ -108,10 +108,16 @@ class UserController {
 
     async deleteAccount(req, res) {
         try {
+            let userLang;
             try {
-                const userLang = (await userRepository.findById(req.user.id))?.language;
+                userLang = (await userRepository.findById(req.user.id))?.language;
+            } catch (lookupError) {
+                userLang = undefined;
+            }
             const isEn = String(userLang).toLowerCase() === 'en';
-            await telegramService.unlinkUser(
+
+            try {
+                await telegramService.unlinkUser(
                     req.user.id,
                     isEn
                         ? 'Your Volley Hub account was deleted, so this Telegram has been unlinked. Notifications will no longer be sent.'

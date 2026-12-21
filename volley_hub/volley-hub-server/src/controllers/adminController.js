@@ -216,8 +216,8 @@ class AdminController {
                 return res.status(400).json({ success: false, message: 'Текст уведомления не должен превышать 500 символов' });
             }
 
-            const targetUser = await userRepository.findById(userId);
-            const prefix = targetUser && String(targetUser.language).toLowerCase() === 'en' ? '[ADMIN]' : '[АДМИН]';
+            const targetLang = await getUserLanguage(userId);
+            const prefix = targetLang === 'en' ? '[ADMIN]' : '[АДМИН]';
             await notificationService.sendNotification(userId, `${prefix} ${text}`, 'admin');
 
             res.json({ success: true, message: 'Уведомление отправлено' });
