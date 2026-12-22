@@ -197,7 +197,9 @@ const AddAdvertPage = () => {
             selectedDateTime.setDate(selectedDateTime.getDate() + 1);
         }
 
-        const threeHoursLater = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+        const nowFloored = new Date(now);
+        nowFloored.setSeconds(0, 0);
+        const threeHoursLater = new Date(nowFloored.getTime() + 3 * 60 * 60 * 1000);
 
         if (selectedDateTime < threeHoursLater) {
             return t('timeTooSoon');

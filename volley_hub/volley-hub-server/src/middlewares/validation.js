@@ -34,7 +34,9 @@ const validateAdvert = async (req, res, next) => {
         const timeMatch = String(startTime).match(/(\d{1,2}):(\d{2})/);
         if (timeMatch) {
             const eventDateTime = new Date(year, month - 1, day, parseInt(timeMatch[1], 10), parseInt(timeMatch[2], 10), 0, 0);
-            const minDateTime = new Date(Date.now() + 3 * 60 * 60 * 1000);
+            const nowForMin = new Date();
+            nowForMin.setSeconds(0, 0);
+            const minDateTime = new Date(nowForMin.getTime() + 3 * 60 * 60 * 1000);
             if (!isNaN(eventDateTime.getTime()) && eventDateTime < minDateTime) {
                 errors.push('Время начала должно быть не раньше чем через 3 часа от текущего момента');
             }

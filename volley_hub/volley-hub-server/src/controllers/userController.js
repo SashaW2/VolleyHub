@@ -45,23 +45,22 @@ class UserController {
                 }
             }
 
-            let levelValue = gameLevel;
-            const levelMap = {
-                'D1': 1, 'D2': 2, 'D3': 3, 'D4': 4, 'D4Plus': 5
-            };
-
-            if (typeof gameLevel === 'string' && levelMap[gameLevel]) {
-                levelValue = levelMap[gameLevel];
+            const updateData = {};
+            if (name !== undefined) updateData.name = name;
+            if (email !== undefined) updateData.email = email;
+            if (phone !== undefined) updateData.phone = phone || null;
+            if (gameLevel !== undefined) {
+                let levelValue = gameLevel;
+                const levelMap = {
+                    'D1': 1, 'D2': 2, 'D3': 3, 'D4': 4, 'D4Plus': 5
+                };
+                if (typeof gameLevel === 'string' && levelMap[gameLevel]) {
+                    levelValue = levelMap[gameLevel];
+                }
+                updateData.gameLevel = levelValue;
             }
-
-            const updateData = {
-                name,
-                email,
-                phone: phone || null,
-                gameLevel: levelValue,
-                language: language || 'ru',
-                theme: theme || 'light'
-            };
+            if (language !== undefined) updateData.language = language || 'ru';
+            if (theme !== undefined) updateData.theme = theme || 'light';
 
             const updatedUser = await userRepository.update(req.user.id, updateData);
 

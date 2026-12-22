@@ -369,9 +369,11 @@ const AdvertDetailsPage = () => {
         const eventTime = getEventTime();
         if (!eventTime) return false;
 
-        const now = Date.now();
+        const nowDate = new Date();
+        nowDate.setSeconds(0, 0);
+        const now = nowDate.getTime();
         const twoHoursBeforeEvent = eventTime - 2 * 60 * 60 * 1000;
-        return now < twoHoursBeforeEvent;
+        return now <= twoHoursBeforeEvent;
     };
 
     const canDelete = () => {
@@ -381,9 +383,11 @@ const AdvertDetailsPage = () => {
         const eventTime = getEventTime();
         if (!eventTime) return false;
 
-        const now = Date.now();
+        const nowDate = new Date();
+        nowDate.setSeconds(0, 0);
+        const now = nowDate.getTime();
         const twoHoursBeforeEvent = eventTime - 2 * 60 * 60 * 1000;
-        const isBeforeTwoHours = now < twoHoursBeforeEvent;
+        const isBeforeTwoHours = now <= twoHoursBeforeEvent;
         const isAfterStart = now >= eventTime;
         return isBeforeTwoHours || isAfterStart;
     };
@@ -392,9 +396,11 @@ const AdvertDetailsPage = () => {
         const eventTime = getEventTime();
         if (!eventTime) return true;
 
-        const now = Date.now();
+        const nowDate = new Date();
+        nowDate.setSeconds(0, 0);
+        const now = nowDate.getTime();
         const oneHourBeforeEvent = eventTime - 60 * 60 * 1000;
-        return now < oneHourBeforeEvent;
+        return now <= oneHourBeforeEvent;
     };
 
     const handleEditClick = () => {

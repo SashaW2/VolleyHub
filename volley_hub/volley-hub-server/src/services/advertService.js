@@ -396,6 +396,7 @@ class AdvertService {
             eventDateTime.setHours(parseInt(hours, 10), parseInt(minutes, 10));
 
             const now = new Date();
+            now.setSeconds(0, 0);
             const timeLeftMs = eventDateTime - now;
             const threeHoursMs = 3 * 60 * 60 * 1000;
 
@@ -692,7 +693,9 @@ class AdvertService {
         const [hours, minutes] = startTimeStr.split(':');
         eventDateTime.setHours(parseInt(hours), parseInt(minutes));
 
-        const timeLeft = eventDateTime - new Date();
+        const nowForUnsub = new Date();
+        nowForUnsub.setSeconds(0, 0);
+        const timeLeft = eventDateTime - nowForUnsub;
         if (timeLeft < 60 * 60 * 1000) {
             throw new Error('Отписка невозможна менее чем за час до начала');
         }

@@ -166,6 +166,8 @@ const ProfilePage = () => {
         setPasswordStrength({ valid: errors.length === 0, errors });
         if (passwords.confirm && passwords.new !== passwords.confirm) {
             setPasswordErrors([t('passwordsDoNotMatch')]);
+        } else {
+            setPasswordErrors([]);
         }
     }, [language, t, profile.name, profile.email, profile.phone, profile.gameLevel, passwords.new, passwords.confirm, validateName, validateEmail, validatePhone, validateGameLevel, validatePasswordStrength]);
 
@@ -286,10 +288,10 @@ const ProfilePage = () => {
         setLoading(true);
         try {
             const profileToSend = {
-                ...profile,
-                gameLevel: getLevelNumber(profile.gameLevel),
-                language: language,
-                theme: theme
+                name: profile.name,
+                email: profile.email,
+                phone: profile.phone,
+                gameLevel: getLevelNumber(profile.gameLevel)
             };
             await updateProfile(profileToSend);
 
@@ -316,12 +318,15 @@ const ProfilePage = () => {
         setLoadingPassword(true);
         try {
             await changePassword({ currentPassword: passwords.current, newPassword: passwords.new });
+            setPasswordErrors([]);
             setMessage({ text: t('passwordChanged'), type: 'success' });
             setPasswords({ current: '', new: '', confirm: '' });
             setPasswordStrength({ valid: false, errors: [] });
             setTimeout(() => setMessage({ text: '', type: '' }), 3000);
         } catch (err) {
-            setMessage({ text: translateErrorMessage(err.message, t) || t('updateError'), type: 'error' });
+            const translated = translateErrorMessage(err.message, t) || t('updateError');
+            setPasswordErrors([translated]);
+            setMessage({ text: '', type: '' });
         } finally {
             setLoadingPassword(false);
         }
@@ -377,6 +382,8 @@ const ProfilePage = () => {
         changeLanguage(lang);
         persistUserSetting('language', lang);
         if (message.text) setMessage({ text: '', type: '' });
+
+        updateProfile({ language: lang }).catch(() => {});
     };
 
     const handleThemeChange = (newTheme) => {
@@ -384,6 +391,8 @@ const ProfilePage = () => {
         changeTheme(newTheme);
         persistUserSetting('theme', newTheme);
         if (message.text) setMessage({ text: '', type: '' });
+
+        updateProfile({ theme: newTheme }).catch(() => {});
     };
 
     const getGameLevelDisplay = (level) => {
